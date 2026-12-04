@@ -3,4 +3,4 @@
     <mat-spinner></mat-spinner>
   </div>
 }
-<img class="image" [ngClass]="{'hidden': isLoading}" #image>
+<img [src]="imageSrc" (load)="onLoad(image)" (error)="onError()" class="image" [ngClass]="{'hidden': isLoading}" #image>

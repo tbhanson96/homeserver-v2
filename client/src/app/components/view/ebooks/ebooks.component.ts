@@ -1,4 +1,4 @@
-import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, ChangeDetectionStrategy } from '@angular/core';
+import { afterNextRender, Injector, NgZone, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { UiStateActions } from '@actions/ui-state.actions';
 import { UiStateSelectors } from '@selectors/ui-state.selectors';
 import { EbooksService } from '@services/ebooks.service';
@@ -12,7 +12,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTabGroup } from '@angular/material/tabs';
 import { StatusService } from '@services/status.service';
 import { FormControl } from '@angular/forms';
-import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
+import { debounceTime, distinctUntilChanged, finalize } from 'rxjs/operators';
 import {
   animate,
   query,
@@ -21,6 +21,8 @@ import {
   transition,
   trigger,
 } from '@angular/animations';
+
+type Library = 'books' | 'newspapers';
 
 @Component({
     selector: 'app-ebooks',
@@ -49,6 +51,21 @@ import {
 })
 export class EbooksComponent implements OnInit, OnDestroy {
 
+  private destroyed = false;
+  private selectedTab = 0;
+  private pendingOperations = 0;
+  private searchBusy = false;
+  private readonly readyCovers = new WeakSet<EbookData>();
+  private readonly loading = {
+    books: { pending: true, rendered: false, revision: 0, request: undefined as Subscription | undefined, error: false },
+    newspapers: { pending: true, rendered: false, revision: 0, request: undefined as Subscription | undefined, error: false },
+  };
+
+  get libraryLoading() { return this.loading.books.pending; }
+  get newspaperLoading() { return this.loading.newspapers.pending; }
+  get libraryError() { return this.loading.books.error; }
+  get newspaperError() { return this.loading.newspapers.error; }
+
   ebooks: EbookData[] = [];
   filteredEbooks: EbookData[] = [];
   newspapers: EbookData[] = [];
@@ -72,6 +89,8 @@ export class EbooksComponent implements OnInit, OnDestroy {
   }
 
   constructor(
+    private injector: Injector,
+    private zone: NgZone,
     private uiActions: UiStateActions,
     private uiSelectors: UiStateSelectors,
     private ebooksService: EbooksService,
@@ -100,22 +119,31 @@ export class EbooksComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.destroyed = true;
     this.subscriptions.forEach(s => s.unsubscribe());
+    this.loading.books.request?.unsubscribe();
+    this.loading.newspapers.request?.unsubscribe();
+    this.uiActions.setAppBusy(false);
   }
 
   public onUploadClick() {
     const dialogRef = this.dialog.open(UploadDialogComponent, { data: UploadType.Ebooks });
     dialogRef.afterClosed().subscribe(result => {
+      if (this.destroyed) { return; }
       if (result instanceof Observable) {
-        this.uiActions.setAppBusy(true);
-        result.subscribe({
+        this.pendingOperations++;
+        this.updateBusy();
+        this.subscriptions.push(result.pipe(finalize(() => {
+          this.pendingOperations--;
+          this.updateBusy();
+        })).subscribe({
           next: () => {
             this.updateEbooks();
           },
           error: () => {
-            this.uiActions.setAppBusy(false);
+            this.updateBusy();
           },
-        });
+        }));
       }
     });
   }
@@ -123,9 +151,14 @@ export class EbooksComponent implements OnInit, OnDestroy {
   public onDeleteEbook(file: EbookData) {
     const dialogRef = this.dialog.open(DeleteDialogComponent, { data: { service: UploadType.Ebooks, file }});
     dialogRef.afterClosed().subscribe(result => {
+      if (this.destroyed) { return; }
       if (result instanceof Observable) {
-        this.uiActions.setAppBusy(true);
-        result.subscribe({
+        this.pendingOperations++;
+        this.updateBusy();
+        this.subscriptions.push(result.pipe(finalize(() => {
+          this.pendingOperations--;
+          this.updateBusy();
+        })).subscribe({
           next: () => {
             const libraryName = file.library === 'newspapers' ? 'newspaper' : 'ebook';
             this.snackbar.open(`Successfully removed ${libraryName} from library: ${file.name}`, 'Close');
@@ -136,10 +169,10 @@ export class EbooksComponent implements OnInit, OnDestroy {
             }
           },
           error: () => {
-            this.uiActions.setAppBusy(false);
+            this.updateBusy();
             throw new Error(`Failed to remove ebook from library: ${file.name}`);
           },
-        });
+        }));
       }
     });
   }
@@ -196,42 +229,98 @@ export class EbooksComponent implements OnInit, OnDestroy {
     queueMicrotask(() => this.newspaperSearchInput?.nativeElement.focus());
   }
 
-  private updateEbooks() {
-    this.uiActions.setAppBusy(true);
-    this.ebooksService.getEbooks().subscribe({
-      next: ebooks => {
-        this.ebooks = ebooks;
-        this.applyLibrarySearch();
-        this.uiActions.setAppBusy(false);
-      },
-      error: e => {
-        this.uiActions.setAppBusy(false);
-        throw e;
-      },
-    });
+  onTabChange(index: number) {
+    this.selectedTab = index;
+    if (index < 2) {
+      this.afterCollectionRender(index === 0 ? 'books' : 'newspapers');
+    } else {
+      this.updateBusy();
+    }
   }
 
-  private updateNewspapers() {
-    this.uiActions.setAppBusy(true);
-    this.ebooksService.getNewspapers().subscribe({
-      next: newspapers => {
-        this.newspapers = newspapers;
-        this.applyNewspaperSearch();
-        this.uiActions.setAppBusy(false);
+  onSearchBusy(busy: boolean) {
+    this.searchBusy = busy;
+    this.updateBusy();
+  }
+
+  onCoverSettled(book: EbookData) {
+    this.readyCovers.add(book);
+    this.afterCollectionRender(book.library);
+  }
+
+  private updateBusy() {
+    if (this.destroyed) { return; }
+    const library = this.selectedTab === 0 ? 'books' : this.selectedTab === 1 ? 'newspapers' : null;
+    const state = library && this.loading[library];
+    const books = library === 'books' ? this.filteredEbooks : this.filteredNewspapers;
+    this.uiActions.setAppBusy(this.pendingOperations > 0 || (this.selectedTab === 2 && this.searchBusy) || !!state && (
+      state.pending || !state.rendered || books.some(book => !this.readyCovers.has(book))
+    ));
+  }
+
+  private afterCollectionRender(library: Library) {
+    const state = this.loading[library];
+    const revision = ++state.revision;
+    state.rendered = false;
+    this.updateBusy();
+    afterNextRender(() => {
+      // Publish completion after the current render tick, inside Angular.
+      queueMicrotask(() => {
+        if (!this.destroyed && state.revision === revision) {
+          state.rendered = true;
+          this.zone.run(() => this.updateBusy());
+        }
+      });
+    }, { injector: this.injector });
+  }
+
+  private updateEbooks() { this.updateCollection('books'); }
+  private updateNewspapers() { this.updateCollection('newspapers'); }
+
+  private updateCollection(library: Library) {
+    const state = this.loading[library];
+    state.request?.unsubscribe();
+    state.pending = true;
+    state.error = false;
+    this.updateBusy();
+    const request = library === 'books' ? this.ebooksService.getEbooks() : this.ebooksService.getNewspapers();
+    state.request = request.subscribe({
+      next: books => {
+        if (library === 'books') {
+          this.ebooks = books;
+          this.applyLibrarySearch();
+        } else {
+          this.newspapers = books;
+          this.applyNewspaperSearch();
+        }
       },
-      error: e => {
-        this.uiActions.setAppBusy(false);
-        throw e;
+      error: () => {
+        state.pending = false;
+        state.error = true;
+        if (library === 'books') {
+          this.ebooks = [];
+          this.applyLibrarySearch();
+        } else {
+          this.newspapers = [];
+          this.applyNewspaperSearch();
+        }
+        this.snackbar.open(`Could not load ${library === 'books' ? 'ebooks' : 'newspapers'}. Please try again.`, 'Close');
+      },
+      complete: () => {
+        state.pending = false;
+        this.afterCollectionRender(library);
       },
     });
   }
 
   private applyLibrarySearch() {
     this.filteredEbooks = this.filterCollection(this.ebooks, this.librarySearchQuery);
+    this.afterCollectionRender('books');
   }
 
   private applyNewspaperSearch() {
     this.filteredNewspapers = this.filterCollection(this.newspapers, this.newspaperSearchQuery);
+    this.afterCollectionRender('newspapers');
   }
 
   private filterCollection(collection: EbookData[], searchQuery: string) {
