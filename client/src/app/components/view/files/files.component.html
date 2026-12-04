@@ -13,20 +13,24 @@
         </mat-chip-set>
       </div>
 
-      <mat-chip-listbox class="file-nav">
-        <mat-chip-option [selected]="reqPath.length === 0" routerLink="/home/files">
-          <mat-icon matChipAvatar>folder</mat-icon>
-          Home
-        </mat-chip-option>
-        @for (part of reqPath; track part; let isLast = $last) {
-          <mat-chip-option
-            [selected]="isLast"
-            [routerLink]="getRouterLinkFromDir(part)"
-            >
-            {{ part }}
-          </mat-chip-option>
-        }
-      </mat-chip-listbox>
+      <nav aria-label="File directory">
+        <mat-chip-set class="file-nav">
+          <a mat-chip [highlighted]="reqPath.length === 0"
+            [attr.aria-current]="reqPath.length === 0 ? 'page' : null"
+            routerLink="/home/files">
+            <mat-icon matChipAvatar>folder</mat-icon>
+            Home
+          </a>
+          @for (part of reqPath; track $index; let index = $index; let isLast = $last) {
+            <a mat-chip
+              [highlighted]="isLast"
+              [attr.aria-current]="isLast ? 'page' : null"
+              [routerLink]="getRouterLinkFromDir(index)">
+              {{ part }}
+            </a>
+          }
+        </mat-chip-set>
+      </nav>
     </mat-card-content>
   </mat-card>
 

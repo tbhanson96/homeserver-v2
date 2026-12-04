@@ -7,7 +7,7 @@ import {
   ViewChild,
   ChangeDetectionStrategy
 } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, UrlTree } from '@angular/router';
 import { Observable, Subscription } from 'rxjs';
 import { FilesService } from '@services/files.service';
 import { FileData } from '@api/models';
@@ -69,6 +69,7 @@ export class FilesComponent implements OnInit, OnDestroy {
   showHiddenFiles = false;
   maxFilesShown = this.defaultMaxFilesShown;
   subscriptions: Subscription[] = [];
+  private directorySubscription?: Subscription;
   readonly searchControl = new FormControl('', { nonNullable: true });
   @ViewChild('searchInput') searchInput?: ElementRef<HTMLInputElement>;
 
@@ -117,11 +118,10 @@ export class FilesComponent implements OnInit, OnDestroy {
         this.applySearch();
       }),
       this.route.url.subscribe(parts => {
-        this.uiActions.setAppBusy(true);
         this.searchControl.setValue('', { emitEvent: false });
-        this.reqPath = parts.map(p => decodeURI(p.toString()));
-        this.updateFiles();
+        this.reqPath = parts.map(p => p.path);
         this.uiActions.setCurrentFilesDirectory(this.joinReqPath(this.reqPath));
+        this.updateFiles();
       }),
       this.uiSelectors.getShowHiddenFiles().subscribe(showHiddenFiles => {
         this.showHiddenFiles = showHiddenFiles;
@@ -132,11 +132,11 @@ export class FilesComponent implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.subscriptions.forEach(s => s.unsubscribe());
+    this.directorySubscription?.unsubscribe();
   }
 
-  getRouterLinkFromDir(dir: string): string {
-    const index = this.reqPath.findIndex(x => x === dir);
-    return '/home/files/' + this.reqPath.slice(0, index + 1).join('/');
+  getRouterLinkFromDir(index: number): UrlTree {
+    return this.router.createUrlTree(['/home/files', ...this.reqPath.slice(0, index + 1)]);
   }
 
   public openUploadDialog() {
@@ -172,7 +172,7 @@ export class FilesComponent implements OnInit, OnDestroy {
   public navigateToFileUrl(file: FileData) {
     const route = encodeURI('/home/files' + file.link);
     if (file.type === 'dir') {
-      this.router.navigateByUrl(route);
+      this.router.navigate(['/home/files', ...file.link.split('/').filter(Boolean)]);
     } else {
       const origin = window.location.origin;
       window.location.assign(origin + route);
@@ -253,9 +253,14 @@ export class FilesComponent implements OnInit, OnDestroy {
   }
 
   private updateFiles() {
+    // Only the latest directory request may update the current view.
+    this.directorySubscription?.unsubscribe();
+    this.uiActions.setAppBusy(true);
+    this.files = [];
+    this.filteredFiles = [];
     this.maxFilesShown = this.defaultMaxFilesShown;
     const reqPathString = this.joinReqPath(this.reqPath);
-    this.filesService.getDirectory(reqPathString, this.showHiddenFiles).subscribe({
+    this.directorySubscription = this.filesService.getDirectory(reqPathString, this.showHiddenFiles).subscribe({
       next: data => {
         for (const file of data) {
           if (!validFileTypes[file.type]) {
