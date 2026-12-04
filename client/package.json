@@ -8,7 +8,7 @@
     "build": "npm run codegen && ng build",
     "build:prod": "npm run codegen && ng build --configuration production",
     "build:watch": "npm run codegen && ng build --watch=true",
-    "test": "ng test"
+    "test": "npm --prefix ../server run build && npm run codegen && ng test"
   },
   "private": true,
   "dependencies": {
