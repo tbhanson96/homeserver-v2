@@ -1,4 +1,4 @@
-<mat-tab-group #tabBar>
+<mat-tab-group #tabBar (selectedIndexChange)="onTabChange($event)">
   <mat-tab>
     <ng-template mat-tab-label>
       <mat-icon class="tab-icon">book</mat-icon>
@@ -57,7 +57,7 @@
               <mat-card-title>{{ ebook.name }}</mat-card-title>
               <mat-card-subtitle>{{ ebook.author }}</mat-card-subtitle>
             </mat-card-header>
-            <app-lazy-img class="cover-image" mat-card-image [src]="ebook.coverPath || 'assets/book.png'"></app-lazy-img>
+            <app-lazy-img class="cover-image" mat-card-image [src]="ebook.coverPath || 'assets/book.png'" (settled)="onCoverSettled(ebook)"></app-lazy-img>
             <mat-card-actions>
               <div #descriptionAnchor class="ebook-card-actions">
                 <button mat-button [matMenuTriggerFor]="demoSurface">Description</button>
@@ -111,12 +111,12 @@
         }
       </div>
 
-      @if (filteredEbooks.length === 0) {
+      @if (!libraryLoading && filteredEbooks.length === 0) {
         <mat-card appearance="outlined" class="empty-card" @panelMotion>
           <mat-card-content class="empty-state">
             <mat-icon class="empty-icon">menu_book</mat-icon>
-            <h2>{{ librarySearchQuery ? 'No matches yet' : 'No ebooks yet' }}</h2>
-            <p>{{ librarySearchQuery ? 'Try a different search or clear the current filter.' : 'Upload a book or use Search to add one to your library.' }}</p>
+            <h2>{{ libraryError ? 'Could not load ebooks' : librarySearchQuery ? 'No matches yet' : 'No ebooks yet' }}</h2>
+            <p>{{ libraryError ? 'Refresh the page to try again.' : librarySearchQuery ? 'Try a different search or clear the current filter.' : 'Upload a book or use Search to add one to your library.' }}</p>
           </mat-card-content>
         </mat-card>
       }
@@ -193,7 +193,7 @@
               <mat-card-title>{{ newspaper.name }}</mat-card-title>
               <mat-card-subtitle>{{ newspaper.author }}</mat-card-subtitle>
             </mat-card-header>
-            <app-lazy-img class="cover-image" mat-card-image [src]="newspaper.coverPath || 'assets/book.png'"></app-lazy-img>
+            <app-lazy-img class="cover-image" mat-card-image [src]="newspaper.coverPath || 'assets/book.png'" (settled)="onCoverSettled(newspaper)"></app-lazy-img>
             <mat-card-actions>
               <div class="ebook-card-actions">
                 <button mat-button [matMenuTriggerFor]="newspaperDescription">Description</button>
@@ -238,12 +238,12 @@
         }
       </div>
 
-      @if (filteredNewspapers.length === 0) {
+      @if (!newspaperLoading && filteredNewspapers.length === 0) {
         <mat-card appearance="outlined" class="empty-card" @panelMotion>
           <mat-card-content class="empty-state">
             <mat-icon class="empty-icon">newspaper</mat-icon>
-            <h2>{{ newspaperSearchQuery ? 'No matches yet' : 'No newspapers yet' }}</h2>
-            <p>{{ newspaperSearchQuery ? 'Try a different search or clear the current filter.' : 'New issues appear here after they are added through the newspaper API.' }}</p>
+            <h2>{{ newspaperError ? 'Could not load newspapers' : newspaperSearchQuery ? 'No matches yet' : 'No newspapers yet' }}</h2>
+            <p>{{ newspaperError ? 'Refresh the page to try again.' : newspaperSearchQuery ? 'Try a different search or clear the current filter.' : 'New issues appear here after they are added through the newspaper API.' }}</p>
           </mat-card-content>
         </mat-card>
       }
@@ -255,7 +255,7 @@
       Search
     </ng-template>
     <div class="content ebooks-page" >
-      <app-libgen (download)="onDownload()"></app-libgen>
+      <app-libgen (download)="onDownload()" (busyChange)="onSearchBusy($event)"></app-libgen>
     </div>
   </mat-tab>
 </mat-tab-group>

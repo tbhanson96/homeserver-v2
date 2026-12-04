@@ -1,4 +1,3 @@
-import { UiStateActions } from '@actions/ui-state.actions';
 import { Component, Output, EventEmitter, ChangeDetectionStrategy } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { LibgenData } from '@api/models';
@@ -41,33 +40,34 @@ import {
 })
 export class LibgenComponent {
 
+  @Output() busyChange = new EventEmitter<boolean>();
+
   query = '';
   books: LibgenData[] = [];
   @Output('download') downloadEvent = new EventEmitter();
 
   constructor(
     private readonly ebookService: EbooksService,
-    private readonly uiActions: UiStateActions,
     private readonly dialog: MatDialog,
     private readonly status: StatusService,
   ) { }
 
   onLibgenSearch() {
-    this.uiActions.setAppBusy(true);
+    this.busyChange.emit(true);
     this.ebookService.searchForBooks(this.query).subscribe({
       next: books => {
         this.books = books;
-        this.uiActions.setAppBusy(false);
+        this.busyChange.emit(false);
       },
       error: err => {
-        this.uiActions.setAppBusy(false);
+        this.busyChange.emit(false);
         throw err;
       }
     });
   }
 
   onDownloadBook(book: LibgenData, sendToKindle: boolean, sendToTori: boolean) {
-    this.uiActions.setAppBusy(true);
+    this.busyChange.emit(true);
     const ref = this.dialog.open(ProgressDialogComponent, { disableClose: true, data: {
       title: `Downloading ${book.title}`,
       status: this.status.getChannelStatus('EbookDownload'),
@@ -75,7 +75,7 @@ export class LibgenComponent {
     }});
 
     ref.afterClosed().subscribe(result => {
-      this.uiActions.setAppBusy(false);
+      this.busyChange.emit(false);
       if (result === 'Done') {
         this.downloadEvent.emit(null);
       }
