@@ -1,6 +1,7 @@
 {
     "app": {
         "useHttps": false,
+        "publicOrigin": "https://files.timbhanson.com",
         "serveSwagger": false,
         "port": 3000,
         "clientDir": "{.}/../../client",

@@ -200,6 +200,22 @@ export class FilesComponent implements OnInit, OnDestroy {
     });
   }
 
+  public onShareFile(file: FileData, expiresIn = 86400) {
+    if (file.type === 'dir') { return; }
+    this.filesService.createShare(file.link, expiresIn).subscribe({
+      next: async share => {
+        try {
+          await navigator.clipboard.writeText(share.url);
+          this.snackbar.open('Link copied. Expires ' + new Date(share.expiresAt).toLocaleString(), 'Close');
+        } catch {
+          // A selectable fallback also works when clipboard permission is denied.
+          window.prompt('Copy share link. Expires ' + new Date(share.expiresAt).toLocaleString(), share.url);
+        }
+      },
+      error: () => this.snackbar.open('Could not create share link', 'Close'),
+    });
+  }
+
   public onRenameFile(file: FileData) {
     const dialogRef = this.dialog.open(RenameFileComponent, { data: { selectedFile: file } });
     dialogRef.afterClosed().subscribe(result => {

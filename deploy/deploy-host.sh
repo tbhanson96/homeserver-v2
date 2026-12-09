@@ -38,6 +38,8 @@ podman pull "$image"
 revision=$(podman image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
 [[ $revision == "$release_sha" ]] || rollback "published image revision is '$revision', expected '$release_sha'"
 
+python3 "$repo_dir/deploy/configure-share-proxy.py"
+
 systemd-analyze --user verify "$unit_source"
 install -m 0644 "$unit_source" "$unit_target"
 printf 'HOMESERVER_IMAGE=%s\n' "$image" > "$image_env"

@@ -183,3 +183,32 @@ verification fails.
 - The root scripts coordinate the two subprojects, but each app keeps its own `package.json`.
 - The Angular client uses generated API bindings from the backend Swagger document.
 - The root `start` script expects a built server entry file.
+
+## File sharing
+
+Authenticated users can copy a share link from a file's menu (24 hours or
+7 days). `POST /api/file-shares` accepts `{ "file": "/relative/file.txt",
+"expiresIn": 86400 }`; expiration must be an integer from 1 to 604800 seconds.
+The response contains an absolute HTTPS URL and `expiresAt`. The public origin
+is configured by `APP_app_publicOrigin` (default `https://files.timbhanson.com`),
+never inferred from request headers.
+
+Only `GET /api/file-shares/download?token=…` redeems the capability anonymously.
+Links authorize one regular file, require its original filesystem identity,
+and reject symlink components and traversal. Downloads use attachment headers,
+no-store, and nosniff. Treat links as bearer credentials: anyone holding one
+can download until expiration. The HMAC key is derived with domain separation
+from the existing private JWT secret; no additional secret is stored or exposed.
+Changing that secret invalidates outstanding links. Deleting, replacing, or
+modifying the file also invalidates links. There is no per-link revocation list.
+A download already in progress may finish after expiration; file contents must
+not be edited concurrently if a consistent snapshot is needed.
+
+Filesystem descriptor traversal uses Linux `/proc/self/fd` with `O_NOFOLLOW`,
+matching the production container. Share creation remains authenticated even
+in development mode. The deployment helper installs the tracked narrow
+Nginx share location (including case and trailing-slash aliases) in the existing files HTTPS virtual host and validates and
+reloads Nginx, with config restoration on failure. It disables access/error
+logging for that route to keep capabilities out of logs; it adds no public
+file roots or authentication exceptions elsewhere. App errors never include
+tokens. Any additional upstream proxy must likewise avoid logging share URLs.

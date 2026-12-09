@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { lastValueFrom, Observable } from 'rxjs';
 import { FileData, StatusUpdate, StatusChannel, StatusType } from '@api/models';
-import { FileService as GeneratedFileService } from '@api/services';
+import { FileShareService as GeneratedFileShareService, FileService as GeneratedFileService } from '@api/services';
 import { share, map } from 'rxjs/operators';
 import { UploadInterceptor } from './upload.interceptor';
 import { HttpEventType } from '@angular/common/http';
@@ -13,11 +13,16 @@ export class FilesService {
 
   constructor(
     private readonly fileApi: GeneratedFileService,
+    private readonly sharesApi: GeneratedFileShareService,
     private readonly upload: UploadInterceptor,
     ) { }
 
   public getDirectory(filePath: string, showHiddenFiles: boolean): Observable<FileData[]> {
     return this.fileApi.fileControllerGetPath({ path: filePath });
+  }
+
+  public createShare(file: string, expiresIn = 86400) {
+    return this.sharesApi.fileShareControllerCreate({ body: { file, expiresIn } });
   }
 
   public getFile(filePath: string): Observable<any> {

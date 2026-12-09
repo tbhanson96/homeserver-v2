@@ -1,3 +1,5 @@
+import { FileShareController } from './files/file-share.controller';
+import { FileShareService } from './files/file-share.service';
 import { Module, NestModule, MiddlewareConsumer, RequestMethod, Scope, Logger } from '@nestjs/common';
 import { HttpModule } from '@nestjs/axios';
 import { ClientMiddleware } from './middlewares/client.middleware';
@@ -64,6 +66,7 @@ import { JwtOrApiKeyGuard } from './auth/jwt-or-api-key.guard';
   ],
   controllers: [
     FileController,
+    FileShareController,
     AuthController,
     EbookController,
     SettingsController,
@@ -73,6 +76,7 @@ import { JwtOrApiKeyGuard } from './auth/jwt-or-api-key.guard';
   ],
   providers: [
     FileService,
+    FileShareService,
     {
       provide: Calibre,
       useClass: QueuedCalibreService,
