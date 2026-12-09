@@ -154,6 +154,10 @@
                   <mat-icon>more_vert</mat-icon>
                 </button>
                 <mat-menu #cardMenu>
+                  @if (file.type !== 'dir') {
+                    <button mat-menu-item (click)="onShareFile(file)"><mat-icon>link</mat-icon><span>Copy share link (24 hours)</span></button>
+                    <button mat-menu-item (click)="onShareFile(file, 604800)"><mat-icon>link</mat-icon><span>Copy share link (7 days)</span></button>
+                  }
                   <button mat-menu-item (click)="onRenameFile(file)">
                     <mat-icon>edit</mat-icon>
                     <span>Rename</span>
@@ -193,6 +197,10 @@
                   </button>
                 </div>
                 <mat-menu #listMenu>
+                  @if (file.type !== 'dir') {
+                    <button mat-menu-item (click)="onShareFile(file)"><mat-icon>link</mat-icon><span>Copy share link (24 hours)</span></button>
+                    <button mat-menu-item (click)="onShareFile(file, 604800)"><mat-icon>link</mat-icon><span>Copy share link (7 days)</span></button>
+                  }
                   <button mat-menu-item (click)="onRenameFile(file)">
                     <mat-icon>edit</mat-icon>
                     <span>Rename</span>

@@ -11,6 +11,7 @@ import { MaterialModule } from '../../../material.module';
 import { FilesService } from '@services/files.service';
 import { UiStateActions } from '@actions/ui-state.actions';
 import { UiStateSelectors } from '@selectors/ui-state.selectors';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { FileData } from '@api/models';
 
 const folder = (name: string, link = '/' + name): FileData => ({
@@ -67,6 +68,33 @@ describe('Files navigation', () => {
     await harness.fixture.whenStable();
     harness.detectChanges();
   }
+
+  it('copies a bounded share URL and reports clipboard success', async () => {
+    const share = { url: 'https://files.timbhanson.com/api/file-shares/download?token=test', expiresAt: '2026-12-10T00:00:00Z' };
+    const service = TestBed.inject(FilesService);
+    service.createShare = vi.fn(() => of(share));
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const open = vi.spyOn(TestBed.inject(MatSnackBar), 'open');
+    component.onShareFile({ ...folder('hello'), type: 'txt' });
+    await Promise.resolve();
+    expect(service.createShare).toHaveBeenCalledWith('/hello', 86400);
+    expect(writeText).toHaveBeenCalledWith(share.url);
+    expect(open).toHaveBeenCalledWith(expect.stringContaining('Link copied.'), 'Close');
+    component.onShareFile(folder('Documents'));
+    expect(service.createShare).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers a selectable link if clipboard access fails', async () => {
+    const share = { url: 'https://files.timbhanson.com/example', expiresAt: '2026-12-10T00:00:00Z' };
+    TestBed.inject(FilesService).createShare = vi.fn(() => of(share));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(() => Promise.reject()) } });
+    const prompt = vi.spyOn(window, 'prompt').mockReturnValue(null);
+    component.onShareFile({ ...folder('hello'), type: 'txt' }, 604800);
+    await Promise.resolve();
+    expect(prompt).toHaveBeenCalledWith(expect.stringContaining('Copy share link.'), share.url);
+    prompt.mockRestore();
+  });
 
   it('keeps Home → Documents → Home → Documents in sync', async () => {
     for (let visit = 0; visit < 2; visit++) {
