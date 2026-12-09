@@ -206,8 +206,8 @@ not be edited concurrently if a consistent snapshot is needed.
 
 Filesystem descriptor traversal uses Linux `/proc/self/fd` with `O_NOFOLLOW`,
 matching the production container. Share creation remains authenticated even
-in development mode. The deployment helper installs the tracked exact-match
-Nginx share location in the existing files HTTPS virtual host and validates and
+in development mode. The deployment helper installs the tracked narrow
+Nginx share location (including case and trailing-slash aliases) in the existing files HTTPS virtual host and validates and
 reloads Nginx, with config restoration on failure. It disables access/error
 logging for that route to keep capabilities out of logs; it adds no public
 file roots or authentication exceptions elsewhere. App errors never include

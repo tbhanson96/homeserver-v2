@@ -14,7 +14,7 @@ if not match:
     raise SystemExit('Expected files HTTPS proxy was not found')
 if snippet.strip() in match.group(2):
     raise SystemExit(0)
-if 'location = /api/file-shares/download' in match.group(2):
+if '/api/file-shares/download' in match.group(2):
     raise SystemExit('Conflicting share proxy configuration; refusing to overwrite')
 updated = original[:match.start(3)] + '\n' + snippet + original[match.start(3):]
 try:
