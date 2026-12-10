@@ -15,6 +15,7 @@ describe('File shares (real filesystem and HTTP)', () => {
     let app: INestApplication;
     let root: string;
     let cookie: string;
+    let storage: string;
     const secret = 'test-only-private-key-with-sufficient-entropy';
     const urlPath = (url: string) => new URL(url).pathname + new URL(url).search;
     const signed = (data: any) => {
@@ -24,6 +25,11 @@ describe('File shares (real filesystem and HTTP)', () => {
     };
     beforeAll(async () => {
         root = fs.mkdtempSync(path.join(os.tmpdir(), 'file-shares-'));
+        storage = fs.mkdtempSync(path.join(os.tmpdir(), 'share-storage-'));
+        fs.mkdirSync(path.join(storage, 'Documents'));
+        fs.symlinkSync(path.join(storage, 'Documents'), path.join(root, 'Documents'));
+        fs.writeFileSync(path.join(storage, 'Documents', 'mounted #%.txt'), 'mounted file');
+        fs.symlinkSync('/etc', path.join(storage, 'Documents', 'escape'));
         fs.writeFileSync(path.join(root, 'hello #%.txt'), 'harmless share test');
         fs.writeFileSync(path.join(root, 'other.txt'), 'not shared');
         fs.mkdirSync(path.join(root, 'folder'));
@@ -33,7 +39,7 @@ describe('File shares (real filesystem and HTTP)', () => {
             imports: [JwtModule.register({ secret })],
             controllers: [FileShareController], providers: [FileShareService, JwtGuard,
                 { provide: ConfigService, useValue: { config: {
-                    auth: { jwtSecret: secret }, files: { homeDir: root },
+                    auth: { jwtSecret: secret }, files: { homeDir: root, shareMounts: { Documents: path.join(storage, 'Documents') } },
                     app: { publicOrigin: 'https://files.timbhanson.com' },
                 } } }],
         }).compile();
@@ -41,7 +47,7 @@ describe('File shares (real filesystem and HTTP)', () => {
         await app.init();
         cookie = 'access_token=' + module.get(JwtService).sign({ username: 'test' });
     });
-    afterAll(async () => { await app.close(); fs.rmSync(root, { recursive: true, force: true }); });
+    afterAll(async () => { await app.close(); fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(storage, { recursive: true, force: true }); });
     const create = (body: any) => request(app.getHttpServer()).post('/api/file-shares').set('Cookie', cookie).send(body);
     it('requires authentication and does not treat share tokens as login tokens', async () => {
         await request(app.getHttpServer()).post('/api/file-shares').send({ file: '/other.txt' }).expect(401);
@@ -82,6 +88,30 @@ describe('File shares (real filesystem and HTTP)', () => {
         }
         await new Promise(resolve => setTimeout(resolve, 1100));
         await request(app.getHttpServer()).get(urlPath(body.url)).expect(404);
+    });
+    it('shares only files beneath an explicitly configured storage alias', async () => {
+        const { body } = await create({ file: '/Documents/mounted #%.txt' }).expect(201);
+        const res = await request(app.getHttpServer()).get(urlPath(body.url)).expect(200);
+        expect(res.body.toString()).toBe('mounted file');
+        await create({ file: '/Documents' }).expect(400);
+        await create({ file: '/Documents/../other.txt' }).expect(400);
+        await create({ file: '/Documents/escape/passwd' }).expect(400);
+        fs.symlinkSync(path.join(storage, 'Documents'), path.join(root, 'unconfigured'));
+        await create({ file: '/unconfigured/mounted #%.txt' }).expect(400);
+        // A changed top-level alias must invalidate existing capabilities too.
+        fs.unlinkSync(path.join(root, 'Documents'));
+        fs.symlinkSync('/etc', path.join(root, 'Documents'));
+        await create({ file: '/Documents/passwd' }).expect(400);
+        await request(app.getHttpServer()).get(urlPath(body.url)).expect(404);
+        fs.unlinkSync(path.join(root, 'Documents'));
+        fs.symlinkSync(path.join(storage, 'Documents'), path.join(root, 'Documents'));
+    });
+    it('rejects symlink swaps in configured storage target ancestors', async () => {
+        fs.renameSync(path.join(storage, 'Documents'), path.join(storage, 'original'));
+        fs.symlinkSync(path.join(storage, 'original'), path.join(storage, 'Documents'));
+        await create({ file: '/Documents/mounted #%.txt' }).expect(400);
+        fs.unlinkSync(path.join(storage, 'Documents'));
+        fs.renameSync(path.join(storage, 'original'), path.join(storage, 'Documents'));
     });
     it('rejects replacement files and symlink swaps after creation', async () => {
         fs.writeFileSync(path.join(root, 'swap.txt'), 'original');

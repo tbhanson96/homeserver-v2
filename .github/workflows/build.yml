@@ -90,6 +90,14 @@ jobs:
       - name: Run client tests
         working-directory: client
         run: npm run test -- --watch=false
+      - name: Build production application for browser regression
+        run: npm run build:prod
+      - name: Install browser for share regression
+        working-directory: client
+        run: npx playwright install --with-deps chromium
+      - name: Test Files sharing in browser against real backend
+        working-directory: client
+        run: npm run test:shares:browser
       - name: Audit server production dependencies
         working-directory: server
         run: npm audit --omit=dev --audit-level=critical

@@ -28,7 +28,13 @@
     "files": {
         "uploadDir": "/tmp",
         "homeDir": "/opt/app/mnt",
-        "showHidden": false
+        "showHidden": false,
+        "shareMounts": {
+            "Documents": "/mnt/ExternalHDD/Documents",
+            "Downloads": "/mnt/ExternalHDD/Downloads",
+            "Movies": "/mnt/ExternalHDD/Movies",
+            "TV Shows": "/mnt/ExternalHDD/TV Shows"
+        }
     },
     "ebooks": {
         "homeDir": "/opt/app/mnt/Ebooks",
