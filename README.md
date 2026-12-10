@@ -195,7 +195,16 @@ never inferred from request headers.
 
 Only `GET /api/file-shares/download?token=…` redeems the capability anonymously.
 Links authorize one regular file, require its original filesystem identity,
-and reject symlink components and traversal. Downloads use attachment headers,
+and reject arbitrary symlink components and traversal. The production file browser
+uses top-level storage aliases (`Documents`, `Downloads`, `Movies`, `TV Shows`)
+to the existing external disk mount. `files.shareMounts` explicitly maps those
+aliases to their administrator-approved absolute directories. Defaults outside
+production are empty (disabled). Only the configured top-level alias may be a
+symlink, and its target must still match the configured path at creation and
+redemption. Opens use that configured directory directly, with `O_NOFOLLOW`
+on every target ancestor and remaining component, so a symlink swap cannot
+redirect a capability to another file. This grants no directory access to
+anonymous recipients and exposes no additional public route. Downloads use attachment headers,
 no-store, and nosniff. Treat links as bearer credentials: anyone holding one
 can download until expiration. The HMAC key is derived with domain separation
 from the existing private JWT secret; no additional secret is stored or exposed.
@@ -212,3 +221,21 @@ reloads Nginx, with config restoration on failure. It disables access/error
 logging for that route to keep capabilities out of logs; it adds no public
 file roots or authentication exceptions elsewhere. App errors never include
 tokens. Any additional upstream proxy must likewise avoid logging share URLs.
+
+
+Run the real browser regression after `npm run build:prod`:
+
+```sh
+cd client
+npx playwright install --with-deps chromium
+npm run test:shares:browser
+```
+
+It starts the built app on ephemeral local HTTPS with disposable storage, logs
+in through the UI, clicks both Files menus, checks clipboard/fallback behavior,
+and opens the copied link in a new anonymous browser context. No API responses
+are mocked. It also checks invalid/expired links and existing authentication.
+CI and image publication both require this regression. To repeat the same flow
+against this deployment, `npm run test:shares:browser -- --production` uses the
+existing container's credentials only in memory and creates/removes a harmless
+fixture under `Documents`; it never prints credentials or share URLs.

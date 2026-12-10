@@ -24,11 +24,26 @@ export class FileShareService {
         }
         const parts = file.replace(/^\//, '').split('/');
         if (parts.some(p => !p || p === '.' || p === '..')) { throw new Error('Invalid path'); }
-        // Open each component relative to a held directory descriptor. No symlink
-        // may be followed, even if a directory is swapped during resolution.
-        let directory = fs.openSync(fs.realpathSync(this.config.config.files.homeDir), fs.constants.O_RDONLY | fs.constants.O_DIRECTORY);
+        const root = fs.realpathSync(this.config.config.files.homeDir);
+        const mounts: Record<string, string> = this.config.config.files.shareMounts || {};
+        let base = root;
+        const alias = path.join(root, parts[0]);
+        const target = mounts[parts[0]];
+        if (target && path.isAbsolute(target) && fs.lstatSync(alias).isSymbolicLink()) {
+            // Only an administrator-configured top-level storage alias is allowed.
+            // Never follow its live target: a swap cannot redirect our open.
+            if (path.resolve(root, fs.readlinkSync(alias)) !== path.resolve(target)) {
+                throw new Error('Storage alias changed');
+            }
+            base = path.resolve(target);
+            parts.shift();
+            if (!parts.length) { throw new Error('Not a file'); }
+        }
+        // Walk the trusted base from / as well, so target ancestors cannot be
+        // swapped for symlinks. Keep every subsequent open anchored to a held fd.
+        let directory = fs.openSync('/', fs.constants.O_RDONLY | fs.constants.O_DIRECTORY);
         try {
-            for (const component of parts.slice(0, -1)) {
+            for (const component of [...base.split('/').filter(Boolean), ...parts.slice(0, -1)]) {
                 const next = fs.openSync(`/proc/self/fd/${directory}/${component}`,
                     fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
                 fs.closeSync(directory);

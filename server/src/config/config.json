@@ -28,7 +28,13 @@
     "files": {
         "uploadDir": "{.}/../../../tmp",
         "homeDir": "{.}/../../../mock",
-        "showHidden": false
+        "showHidden": false,
+        "shareMounts": {
+            "Documents": "",
+            "Downloads": "",
+            "Movies": "",
+            "TV Shows": ""
+        }
     },
     "ebooks": {
         "homeDir": "{.}/../../../mock/Ebooks",
